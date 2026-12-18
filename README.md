@@ -26,8 +26,17 @@ Desktop 半边（侧栏/配置页）在 Capabilities → Plugins 里单独 opt-i
 覆盖安装/更新后设置保留（设置在 config.yaml、数据在 plugin-data，
 都在插件目录外）；卸载（remove）会删设置、保留数据目录。
 
-版本兼容：`requires_hermes: ">=1.0.7"`（只写下限，以隔离容器实测的
-v1.0.7 为准）。
+版本兼容：`requires_hermes: ">=0.23.6"`（只写下限、不钉死单版，
+最新版与旧版都能跑；旧版缺的宿主接口走特性探测降级，Python 半边
+照常）。
+
+| Hermes 版本 | 状态 |
+|---|---|
+| v1.0.7（stable） | ✅ 隔离容器实测：validate/doctor/enable、handler 真调、dashboard |
+| v1.0.6 | ✅ 隔离容器实测（同上） |
+| v0.23.6 | ✅ 隔离容器实测（同上；桌面配置页未真机验） |
+| v0.23.6 之前 | ⚠️ 未实测：插件 API 形态不同，不保证能装 |
+| v1.0.7 之后 | 推测可跑（只写下限 + kwargs 过滤/接口探测降级），未实测 |
 
 ## 工具一览
 
