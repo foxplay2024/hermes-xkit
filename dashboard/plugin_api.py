@@ -78,6 +78,10 @@ class ConfigYamlStore:
         tmp = self.path.with_suffix(".yaml.tmp")
         tmp.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False),
                        encoding="utf-8")
+        try:
+            os.chmod(tmp, 0o600)  # config.yaml 可能含代理密码
+        except OSError:
+            pass
         os.replace(tmp, self.path)
 
     def save(self, patch):
@@ -88,8 +92,8 @@ class ConfigYamlStore:
                 if key in patch:
                     save_plugin_setting(core.PLUGIN_ID, (key,), patch[key])
             return self.get_all()
-        except ImportError:
-            pass
+        except Exception:
+            pass  # 旧版无此 writer / 签名不符：回退 yaml 直写
         data = self._load_all()
         plugins = data.setdefault("plugins", {})
         entries = plugins.setdefault("entries", {})
@@ -107,7 +111,7 @@ class ConfigYamlStore:
             for key in core.SETTINGS_KEYS:
                 save_plugin_setting(core.PLUGIN_ID, (key,), core.DEFAULTS[key])
             return self.get_all()
-        except ImportError:
+        except Exception:
             pass
         data = self._load_all()
         try:
@@ -186,6 +190,17 @@ def handle(method, path, body=None, store=None, data_dir=None, env=None,
         return 500, {"ok": False, "error": core.redact_sensitive(str(exc))}
 
 
+def csrf_ok(content_type):
+    """写操作 CSRF 闸：只认 application/json。
+
+    dsh-xkit 用自定义 CSRF 头；Hermes ctx.rest 不给设自定义头，
+    改用 content-type 闸——跨站简单请求（form/text-plain）设不了
+    application/json，带这个头的跨站 fetch 必触发 CORS 预检。
+    宿主会话鉴权（未登录 401）在此之上。"""
+    return str(content_type or "").split(";")[0].strip().lower() \
+        == "application/json"
+
+
 # FastAPI 路由（Hermes dashboard 宿主导入；无 FastAPI 时仅保留逻辑函数）
 try:
     from fastapi import APIRouter, Request
@@ -196,6 +211,10 @@ try:
     async def _dispatch(request, path):
         body = {}
         if request.method == "POST":
+            if not csrf_ok(request.headers.get("content-type")):
+                return JSONResponse({"ok": False, "error": "缺少必要的请求头"},
+                                    status_code=403,
+                                    headers={"cache-control": "no-store"})
             raw = await request.body()
             if len(raw) > 64 * 1024:
                 return JSONResponse({"ok": False, "error": "请求体太大"}, status_code=400)

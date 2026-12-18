@@ -254,17 +254,17 @@ class TestMedia(unittest.TestCase):
             data = os.path.join(td, "data")
             media = os.path.join(td, "media")
             os.makedirs(media)
-            Path(media, "a.jpg").write_bytes(b"1234")
+            Path(media, "1234567890123-1.jpg").write_bytes(b"1234")
             Path(media, "mine.txt").write_bytes(b"keep")
-            os.symlink(os.path.join(media, "a.jpg"), os.path.join(media, "link.jpg"))
-            core.record_downloads(data, media, ["a.jpg", "link.jpg", "../evil"])
+            os.symlink(os.path.join(media, "1234567890123-1.jpg"), os.path.join(media, "link.jpg"))
+            core.record_downloads(data, media, ["1234567890123-1.jpg", "link.jpg", "../evil"])
             usage = core.manifest_usage(data, media)
             self.assertEqual(usage["files"], 1)
             self.assertEqual(usage["bytes"], 4)
             out = core.cleanup_downloads(data, media)
             self.assertEqual(out["removed"], 1)
             self.assertTrue(Path(media, "mine.txt").exists())
-            self.assertFalse(Path(media, "a.jpg").exists())
+            self.assertFalse(Path(media, "1234567890123-1.jpg").exists())
 
 
 class TestQueueRuntime(unittest.TestCase):
@@ -335,9 +335,9 @@ class TestQueueRuntime(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             media = os.path.join(td, "media")
             os.makedirs(media)
-            Path(media, "a.jpg").write_bytes(b"x")
+            Path(media, "1234567890123-1.jpg").write_bytes(b"x")
             data = os.path.join(td, "data")
-            core.record_downloads(data, media, ["a.jpg"])
+            core.record_downloads(data, media, ["1234567890123-1.jpg"])
             cfg_raw = {"allowMediaDownload": True, "mediaDir": media,
                        "mediaMaxFiles": 1}
             rt = self._runtime(td, cfg_raw,

@@ -88,30 +88,101 @@ def unmap_ipv4(host):
     return "%d.%d.%d.%d" % (hi >> 8, hi & 0xFF, lo >> 8, lo & 0xFF)
 
 
+def _numeric_ipv4(host):
+    """inet_aton 式数字 IPv4 规范化：0177.0.0.1 / 127.1 / 0x7f000001 /
+    2130706433 都还原成点分四段。JS 的 URL 会自动规范化这些写法，
+    Python urlparse 不会——不还原就会绕过私网检查（QA 实测）。
+    非纯数字主机名返回 None。"""
+    h = str(host or "").lower().rstrip(".")
+    parts = h.split(".")
+    if len(parts) > 4 or not all(parts):
+        return None
+    nums = []
+    for part in parts:
+        try:
+            if re.match(r"^0x[0-9a-f]+$", part):
+                nums.append(int(part, 16))
+            elif re.match(r"^0[0-7]+$", part) and len(part) > 1:
+                nums.append(int(part, 8))
+            elif re.match(r"^\d+$", part):
+                nums.append(int(part, 10))
+            else:
+                return None
+        except ValueError:
+            return None
+    # inet_aton 语义：末段吸收剩余字节，前段每段一字节
+    if any(n > 255 for n in nums[:-1]):
+        return None
+    tail_bits = 8 * (5 - len(nums))
+    if nums[-1] >= (1 << tail_bits):
+        return None
+    value = nums[-1]
+    for i, n in enumerate(nums[:-1]):
+        value |= n << (8 * (3 - i))
+    return "%d.%d.%d.%d" % (value >> 24 & 0xFF, value >> 16 & 0xFF,
+                            value >> 8 & 0xFF, value & 0xFF)
+
+
+def _ipv6_private(host):
+    """IPv6 字面量私网判定（ipaddress 全形态，含展开式 mapped）。"""
+    if ":" not in host:
+        return None
+    import ipaddress
+    try:
+        ip = ipaddress.IPv6Address(host.split("%")[0])
+    except ValueError:
+        return True  # 解析不了的 IPv6 字面量按内网处理，宁拒勿放
+    if ip.ipv4_mapped is not None or ip.sixtofour is not None \
+            or ip.teredo is not None:
+        return True
+    return not ip.is_global
+
+
 def is_loopback_host(host):
-    h = str(host or "").lower().strip("[]")
-    v4 = unmap_ipv4(h) or h
-    return h == "localhost" or h.endswith(".localhost") or h == "::1" or bool(re.match(r"^127\.", v4))
+    h = str(host or "").lower().strip("[]").rstrip(".")
+    v4 = unmap_ipv4(h) or _numeric_ipv4(h) or h
+    return h == "localhost" or h.endswith(".localhost") or h == "::1" \
+        or bool(re.match(r"^127\.", v4))
 
 
 def is_private_host(host):
     h = str(host or "").lower().strip("[]").rstrip(".")
     if is_loopback_host(h):
         return True
-    v4 = unmap_ipv4(h) or h
+    v6 = _ipv6_private(h)
+    if v6 is not None:
+        return v6
+    v4 = unmap_ipv4(h) or _numeric_ipv4(h) or h
     if any(r.search(v4) for r in _PRIVATE_V4):
-        return True
-    if re.match(r"^f[cd][0-9a-f]{2}:", h):
-        return True
-    if re.match(r"^fe[89ab][0-9a-f]:", h):
-        return True
-    if h == "::" or h.startswith("::ffff:"):
         return True
     if re.search(r"\.(local|internal|intranet|lan|home|corp)$", h):
         return True
     if "." not in h:
         return True
     return False
+
+
+def valid_proxy_url(value):
+    """代理 URL 全校验：scheme 白名单 + 有 host + 端口合法 +
+    无空白/控制字符/查询串/片段。config/settings/测试连接/宿主
+    透传代理共用，防手改 config 或环境变量塞进畸形代理。"""
+    v = str(value or "").strip()
+    if not v or re.search(r"[\s\x00-\x1f\x7f]", v):
+        return False
+    try:
+        u = urlparse(v)
+        if u.scheme not in ("http", "https", "socks5", "socks5h"):
+            return False
+        if not u.hostname or u.query or u.fragment:
+            return False
+        if u.path not in ("", "/"):
+            return False
+        port = u.port  # 越界端口在此抛 ValueError
+        if port is not None and not 1 <= port <= 65535:
+            return False
+    except Exception:
+        return False
+    return True
 
 
 def validate_service_url(value):
@@ -122,6 +193,8 @@ def validate_service_url(value):
         u = urlparse(v)
         host = u.hostname or ""
         if u.scheme not in ("http", "https") and not host:
+            raise ValueError
+        if u.port is not None and not 1 <= u.port <= 65535:
             raise ValueError
     except Exception:
         return {"ok": False, "value": "", "reason": "不是合法 URL"}
@@ -203,8 +276,7 @@ def normalize_config(raw=None, platform=None):
         warnings.append("config.torProxy 不合法（%s），已忽略" % tor["reason"])
     cfg["proxyUrl"] = s("proxyUrl")
     if cfg["proxyUrl"]:
-        ok = urlparse(cfg["proxyUrl"]).scheme in ("http", "https", "socks5", "socks5h")
-        if not ok:
+        if not valid_proxy_url(cfg["proxyUrl"]):
             warnings.append("config.proxyUrl 不合法（只许 http/https/socks5 URL），已忽略")
             cfg["proxyUrl"] = ""
     for key in ("tavilyApiKey", "exaApiKey", "keenableApiKey"):
@@ -274,10 +346,9 @@ def normalize_settings_input(inp, current=None, home=None, platform=None):
         else:
             u = urlparse(v)
             masked = unquote(u.password or "") == "***"
-            ok = u.scheme in ("http", "https", "socks5", "socks5h") and bool(u.hostname)
             if masked:
                 errors.append("代理密码是脱敏占位符 ***，请重新输入完整代理地址（或不要改动该框直接保存）")
-            elif ok and not re.search(r"[\s\x00-\x1f\x7f]", v):
+            elif valid_proxy_url(v):
                 out["proxyUrl"] = v
             else:
                 errors.append("代理地址不合法（只许 http/https/socks5/socks5h URL）")
@@ -328,8 +399,14 @@ def public_view(cfg):
 # ── 媒体目录校验 / 清单 / 配额 ────────────────────────────────────────
 
 _SYSTEM_POSIX = ["/usr", "/etc", "/bin", "/sbin", "/System", "/Library",
-                 "/private/etc", "/var/root"]
-_SYSTEM_WIN = ["\\windows", "\\program files", "\\program files (x86)", "\\programdata"]
+                 "/private/etc", "/var/root", "/proc", "/dev", "/sys",
+                 "/run", "/boot", "/root"]
+_SYSTEM_WIN = ["\\windows", "\\program files", "\\program files (x86)",
+               "\\programdata", "\\system volume information"]
+# 家目录下凭据/配置目录不许当媒体存放位置（下载文件落进去、
+# 清理误删的代价太高；QA 红队实测 ~/.ssh 原先可被选中）
+_SENSITIVE_HOME = [".ssh", ".gnupg", ".aws", ".azure", ".kube",
+                   ".docker", ".hermes", ".config/gcloud"]
 
 
 def validate_media_dir(value, home=None, platform=None):
@@ -352,6 +429,11 @@ def validate_media_dir(value, home=None, platform=None):
             rest = norm[len(root) - 1:]
             if any(rest == d or rest.startswith(d + "\\") for d in _SYSTEM_WIN):
                 return "不能选系统目录"
+            home_norm = home.lower().replace("/", "\\").rstrip("\\")
+            if any(norm == home_norm + "\\" + d.replace("/", "\\")
+                   or norm.startswith(home_norm + "\\" + d.replace("/", "\\") + "\\")
+                   for d in _SENSITIVE_HOME):
+                return "不能选凭据/配置目录，请选一个普通子文件夹"
             return None
         if p == "/":
             return "不能选文件系统根目录"
@@ -359,6 +441,10 @@ def validate_media_dir(value, home=None, platform=None):
             return "不能直接选家目录，请选一个子文件夹"
         if any(p == d or p.startswith(d + "/") for d in _SYSTEM_POSIX):
             return "不能选系统目录"
+        home_norm = home.rstrip("/")
+        if any(p == home_norm + "/" + d or p.startswith(home_norm + "/" + d + "/")
+               for d in _SENSITIVE_HOME):
+            return "不能选凭据/配置目录，请选一个普通子文件夹"
         return None
 
     resolved = os.path.abspath(v) if plat != "win32" else v
@@ -452,11 +538,20 @@ def record_downloads(data_dir, dir_path, names):
     return files
 
 
+# xkit.py 媒体文件名形态 <post_id|post>-<idx>.<ext>（NOTICE 补丁口径）
+_MEDIA_NAME_RE = re.compile(r"^(?:\d{1,25}|post)-\d+\.[a-z0-9]{2,5}$")
+
+
 def seed_legacy_manifest(data_dir, dir_path):
+    """旧版存量登记：只认媒体命名形态的文件。
+
+    QA 红队：原实现把目录里全部文件登记成插件下载——用户把存放
+    位置指到已有照片的文件夹，首次下载后「清理」会删掉用户自己的
+    文件，与设置页承诺相悖。只登记 <id>-<idx>.<ext> 形态。"""
     if any(f.get("dir") == dir_path for f in read_manifest(data_dir)):
         return
     try:
-        names = os.listdir(dir_path)
+        names = [n for n in os.listdir(dir_path) if _MEDIA_NAME_RE.match(n)]
     except OSError:
         names = []
     if names:
@@ -499,6 +594,10 @@ def cleanup_downloads(data_dir, dir_path):
             continue
         if "/" in f["name"] or "\\" in f["name"] or f["name"] == "..":
             continue
+        if not _MEDIA_NAME_RE.match(f["name"]):
+            # 清单里混进的非媒体命名条目（旧版 seed 误登记的用户
+            # 文件）只摘清单、绝不删文件
+            continue
         target = os.path.join(dir_path, f["name"])
         info = _is_plain_file(target)
         if info is not None:
@@ -529,14 +628,14 @@ _EXTRA_DENIED = FORBIDDEN_ENV | {
 }
 
 
+# extra 只许内部配额/探针三项（QA 红队：黑名单式放行会让
+# HTTPS_PROXY/XKIT_*_API_KEY/CURL_HOME 等被内部调用顺手覆盖）
+_EXTRA_ALLOWED = {"XKIT_MEDIA_MAX_FILES", "XKIT_MEDIA_MAX_BYTES",
+                  "XKIT_STATUS_PROBE_CAP"}
+
+
 def _extra_allowed(key):
-    if key in _EXTRA_DENIED:
-        return False
-    if key.startswith(("LD_", "DYLD_")):
-        return False
-    if key.endswith("_CMD"):
-        return False
-    return True
+    return key in _EXTRA_ALLOWED
 
 
 def controlled_path(data_dir, platform=None, host_env=None):
@@ -558,8 +657,10 @@ def inherited_proxy_from_env(env=None):
     proxy = ""
     for key in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy",
                 "ALL_PROXY", "all_proxy"):
-        if env.get(key):
-            proxy = env[key]
+        # 畸形宿主代理不透传：既防顺手用上怪 scheme，也防它误压
+        # directSearchWarning（没真走代理却不报直连）
+        if env.get(key) and valid_proxy_url(env[key].strip()):
+            proxy = env[key].strip()
             break
     return {"inheritedProxy": proxy,
             "inheritedNoProxy": env.get("NO_PROXY") or env.get("no_proxy") or ""}
@@ -939,7 +1040,7 @@ def _build_media(a, ctx):
 
 def _build_trends(a, ctx):
     region = clean_string(a.get("region"), "region", 40) if a.get("region") else ""
-    if region and not re.match(r"^[a-z0-9-]+$", region, re.I):
+    if region and not re.match(r"^[a-z0-9][a-z0-9-]*$", region, re.I):
         raise InputError("region 只能是字母/数字/连字符的 slug")
     argv = ["trends", "--json", "--count",
             str(clamp_int(a.get("count"), "count", 1, 50, 20))]
@@ -1560,12 +1661,9 @@ def test_proxy(proxy_url, env=None, platform=None, timeout_s=15, runner=None):
     started = time.monotonic()
     latency = lambda: int(round((time.monotonic() - started) * 1000))  # noqa: E731
     proxy = str(proxy_url or "").strip()
-    if proxy:
-        u = urlparse(proxy)
-        if u.scheme not in ("http", "https", "socks5", "socks5h") \
-                or re.search(r"[\s\x00-\x1f\x7f]", proxy):
-            return {"ok": False, "latencyMs": latency(),
-                    "error": "代理配置不合法（config.proxyUrl / HTTPS_PROXY 只许 http/https/socks5/socks5h URL），已拒绝静默直连下载"}
+    if proxy and not valid_proxy_url(proxy):
+        return {"ok": False, "latencyMs": latency(),
+                "error": "代理配置不合法（config.proxyUrl / HTTPS_PROXY 只许 http/https/socks5/socks5h URL），已拒绝静默直连下载"}
     curl = find_curl(env, plat)
     if proxy and not curl:
         return {"ok": False, "latencyMs": latency(),

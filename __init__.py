@@ -94,6 +94,12 @@ def register(ctx):
     for tool in core.TOOLS:
         def make_handler(t):
             def handler(args=None, **kwargs):
+                if isinstance(args, str):  # 旧宿主可能传 JSON 字符串
+                    try:
+                        import json as _json
+                        args = _json.loads(args)
+                    except Exception:
+                        args = {}
                 return runtime.handle(t.name, args if isinstance(args, dict) else {})
             return handler
         try:
