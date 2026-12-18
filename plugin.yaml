@@ -1,0 +1,96 @@
+manifest_version: 2
+api_version: 1
+name: hermes-xkit
+version: "0.1.0"
+description: "免登录读 X（Twitter）帖子/评论/账号/搜索/榜单。会以子进程运行打包的 xkit.py 并访问公开网络通道；可选出网代理（可能含账号密码，只存本机、界面脱敏）；媒体下载默认关闭、开启后只写设置页选定的文件夹。"
+author: "foxplay2024"
+kind: standalone
+license: MIT
+homepage: "https://github.com/foxplay2024/hermes-xkit"
+tags: [x, twitter, search]
+# 只写下限：以 VPS 隔离容器实测的 Hermes v1.0.7 为准（validate/doctor/工具表）。
+requires_hermes: ">=1.0.7"
+provides_tools:
+  - xkit_status
+  - xkit_read
+  - xkit_comments
+  - xkit_scrape
+  - xkit_search
+  - xkit_search_users
+  - xkit_user
+  - xkit_follow_list
+  - xkit_thread
+  - xkit_batch
+  - xkit_media
+  - xkit_trends
+  - xkit_hot
+  - xkit_watch
+provides_hooks: []
+config_schema:
+  proxyUrl:
+    type: str
+    default: ""
+    label: "出网代理"
+    description: "如 socks5://127.0.0.1:7890，留空直连。支持 http/https/socks5/socks5h，账号密码只存本机、界面脱敏显示。"
+  downloadRegion:
+    type: str
+    choices: [auto, cn, global]
+    default: auto
+    label: "下载地区（装 uv / Python 时选源）"
+    description: "自动判断 / 国内镜像 / 国外官方。Hermes 自带 Python，本插件不下载运行时，此项保留与 dsh-xkit 一致的设置口径。"
+  searchDirect:
+    type: str
+    choices: [allow, forbid]
+    default: allow
+    label: "允许直连搜索"
+    description: "allow=允许；forbid=关掉后无 Tor/代理时不直连搜索服务，不暴露本机出口 IP。"
+  allowMediaDownload:
+    type: bool
+    default: false
+    label: "允许下载图片 / 视频"
+    description: "模型只能下载到存放位置文件夹，不能自己选路径，也不能改这里的设置。"
+  mediaDir:
+    type: str
+    default: ""
+    label: "媒体存放位置"
+    description: "留空为 ~/Downloads/hermes-xkit。必须是绝对路径，不能选根目录/家目录/系统目录。"
+  mediaMaxFiles:
+    type: int
+    default: 20
+    label: "最多文件数"
+    description: "1-500，超出自动钳制。"
+  mediaMaxMB:
+    type: int
+    default: 200
+    label: "最多占用 MB"
+    description: "10-5120，超出自动钳制。双上限哪个先到哪个生效。"
+  rsshubUrl:
+    type: str
+    default: ""
+    label: "自建 RSSHub 地址（可选）"
+    description: "scrape 兜底通道。loopback 可 http，公网必须 https 且非内网，不许带账号密码。"
+  searxngUrl:
+    type: str
+    default: ""
+    label: "本地 SearXNG 地址（可选）"
+    description: "搜索通道之一。loopback 可 http，公网必须 https 且非内网，不许带账号密码。"
+  torProxy:
+    type: str
+    default: ""
+    label: "Tor SOCKS 地址（可选）"
+    description: "host:port，如 127.0.0.1:9050。"
+  tavilyApiKey:
+    type: secret
+    env: XKIT_TAVILY_API_KEY
+    label: "Tavily API key（可选）"
+    description: "免 key 也能用，配了只提限额。存凭据通道，不进 config.yaml。"
+  exaApiKey:
+    type: secret
+    env: XKIT_EXA_API_KEY
+    label: "Exa API key（可选）"
+    description: "免 key 也能用，配了只提限额。存凭据通道，不进 config.yaml。"
+  keenableApiKey:
+    type: secret
+    env: XKIT_KEENABLE_API_KEY
+    label: "Keenable API key（可选）"
+    description: "配了才启用 Keenable 腿。存凭据通道，不进 config.yaml。"
