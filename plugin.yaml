@@ -1,7 +1,7 @@
 manifest_version: 2
 api_version: 1
 name: hermes-xkit
-version: "0.1.0"
+version: "0.1.1"
 description: "免登录读 X（Twitter）帖子/评论/账号/搜索/榜单。会以子进程运行打包的 xkit.py 并访问公开网络通道；可选出网代理（可能含账号密码，只存本机、界面脱敏）；媒体下载默认关闭、开启后只写设置页选定的文件夹。"
 author: "foxplay2024"
 kind: standalone
