@@ -834,7 +834,7 @@ def parse_handle(value):
 
 HOT_PLATFORMS = ["weibo", "zhihu", "bilibili-hot-search", "douyin", "toutiao", "baidu"]
 
-_SEARCH_PRIVACY = "搜索词会并行发往公开通道：Nitter 实例池、DuckDuckGo、Startpage、Tavily、You.com、Exa（及配置的本地 SearXNG、配置了 key 时的 Keenable）；索引类通道非实时，结果可能滞后。无 Tor 且未配出网代理时部分索引腿直连（出口 IP 暴露给上述服务），返回 warnings 会明示；不想直连就关设置页「允许直连搜索」开关（config searchDirect=forbid）——开关只禁 DDG/Startpage/Tavily/You/Keenable 索引腿，Nitter、FxEmbed 搜索腿与 Exa 不受开关管、仍直连其服务。敏感词不要搜。只有 search/search-users/watch 这类搜索工具涉及这条警告，不要套到读帖/扒账号等非搜索工具上。"
+_SEARCH_PRIVACY = "搜索词会并行发往公开通道：Nitter 实例池、DuckDuckGo、Startpage、Tavily、You.com、Keenable、Exa（及配置的本地 SearXNG）；索引类通道非实时，结果可能滞后。无 Tor 且未配出网代理时部分索引腿直连（出口 IP 暴露给上述服务），返回 warnings 会明示；不想直连就关设置页「允许直连搜索」开关（config searchDirect=forbid）——开关只禁 DDG/Startpage/Tavily/You/Keenable 索引腿，Nitter、FxEmbed 搜索腿与 Exa 不受开关管、仍直连其服务。敏感词不要搜。只有 search/search-users/watch 这类搜索工具涉及这条警告，不要套到读帖/扒账号等非搜索工具上。"
 
 
 def _no_search(channel):
