@@ -842,7 +842,7 @@ def _no_search(channel):
 
 
 _FX = _no_search(" FxEmbed 公开通道")
-_FXS = _no_search(" FxEmbed 公开通道，失败落 X syndication 公开通道")
+_FXS = _no_search(" FxEmbed 公开通道，失败落 X syndication 公开通道，再不行回退 vxTwitter（只发帖子 id 给 api.vxtwitter.com）与 X oEmbed（只发帖子 URL 给 publish.x.com，正文可能截断并标注）")
 
 
 def _str(desc, required=False):

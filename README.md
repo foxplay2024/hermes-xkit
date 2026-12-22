@@ -126,7 +126,7 @@ data, text, warnings, error}`：scrape/search 的 posts 在 `data` 顶层；
   索引类通道非实时。无 Tor 且未配代理时部分通道直连，出口 IP 会
   暴露给上述服务，返回 warnings 会明示；关「允许直连搜索」开关
   （`searchDirect: forbid`）可禁止直连。敏感词不要搜。
-- 读帖/整串/批量请求 FxEmbed，失败落 X syndication 公开通道；评论/扒账号/资料/粉丝关注/媒体只请求 FxEmbed
+- 读帖/整串/批量请求 FxEmbed，失败落 X syndication 公开通道，再不行回退 vxTwitter（只把帖子 id 发给 api.vxtwitter.com 公开端点）与 X oEmbed（只把帖子 URL 发给 publish.x.com，正文可能截断并标注）；搜索词不外发给这两腿，XKIT_VXTWITTER=0 / XKIT_OEMBED=0 可关；评论/扒账号/资料/粉丝关注/媒体只请求 FxEmbed
   （scrape 另有可选自建 RSSHub 兜底），`xkit_trends` 请求榜单页、
   `xkit_hot` 请求 newsnow：这些非搜索工具不走搜索腿、不涉及 Tor 与
   直连搜索开关。`xkit_status` 用固定探针词试探各通道，不发送用户搜索词。

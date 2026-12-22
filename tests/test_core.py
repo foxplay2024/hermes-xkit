@@ -30,7 +30,7 @@ class TestTools(unittest.TestCase):
 
     def test_descriptions_verbatim_spots(self):
         d = {t.name: t.description for t in core.TOOLS}
-        self.assertIn("通道边界：只走 FxEmbed 公开通道，失败落 X syndication 公开通道，不走搜索腿", d["xkit_read"])
+        self.assertIn("通道边界：只走 FxEmbed 公开通道，失败落 X syndication 公开通道，再不行回退 vxTwitter（只发帖子 id 给 api.vxtwitter.com）与 X oEmbed（只发帖子 URL 给 publish.x.com，正文可能截断并标注），不走搜索腿", d["xkit_read"])
         self.assertIn("开关只禁 DDG/Startpage/Tavily/You/Keenable 索引腿", d["xkit_search"])
         self.assertIn("默认 ~/Downloads/hermes-xkit", d["xkit_media"])
         self.assertIn("串行回退链 Nitter→FxEmbed→本地 SearXNG→DuckDuckGo→Startpage", d["xkit_watch"])
