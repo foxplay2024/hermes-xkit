@@ -961,8 +961,8 @@ TOOLS = [
           _p("count", _int("条数 1-50，默认 20"))],
          None, exclusive=True),
     Tool("xkit_hot", "hot", 45_000,
-         "中文平台热榜（微博/知乎/B站/抖音/头条/百度），数据来自 newsnow 公开接口。"
-         + _no_search(" newsnow 公开接口"),
+         "中文平台热榜（微博/知乎/B站/抖音/头条/百度），数据来自 60s 镜像/newsnow/60s 源站多源回退公开接口。"
+         + _no_search(" 60s/newsnow 公开接口"),
          [("platform", {"type": "string", "enum": list(HOT_PLATFORMS),
                         "description": "平台，默认 weibo"}, False),
           _p("count", _int("条数 1-50，默认 20"))],
