@@ -26,7 +26,7 @@ class TestTools(unittest.TestCase):
             "xkit_status", "xkit_read", "xkit_comments", "xkit_scrape",
             "xkit_search", "xkit_search_users", "xkit_user", "xkit_follow_list",
             "xkit_thread", "xkit_batch", "xkit_media", "xkit_trends",
-            "xkit_hot", "xkit_watch"])
+            "xkit_hot", "xkit_cn", "xkit_watch"])
 
     def test_descriptions_verbatim_spots(self):
         d = {t.name: t.description for t in core.TOOLS}
@@ -70,6 +70,17 @@ class TestTools(unittest.TestCase):
         self.assertNotIn("--region", b["argv"])
         b = core.TOOLS_BY_NAME["xkit_hot"].build({}, ctx)
         self.assertEqual(b["argv"][-1], "weibo")
+        b = core.TOOLS_BY_NAME["xkit_hot"].build(
+            {"platform": "ithome", "keywords": ["AI"], "newOnly": True}, ctx)
+        self.assertEqual(b["argv"], ["hot", "--json", "--count", "20",
+                                     "--keyword", "AI", "--new-only",
+                                     "--", "ithome"])
+        b = core.TOOLS_BY_NAME["xkit_cn"].build(
+            {"platforms": ["ithome", "sspai"], "poolOnly": True}, ctx)
+        self.assertEqual(b["argv"], ["cn", "--json", "--topics", "5",
+                                     "--count", "5", "--platforms",
+                                     "ithome,sspai", "--pool-only",
+                                     "--", "weibo"])
         b = core.TOOLS_BY_NAME["xkit_media"].build({"target": "@poteto"}, ctx)
         self.assertEqual(b["argv"][-1], "@poteto")
         self.assertFalse(b["isDownload"])
@@ -97,6 +108,8 @@ class TestTools(unittest.TestCase):
             core.TOOLS_BY_NAME["xkit_trends"].build({"region": "a/b"}, ctx)
         with self.assertRaises(core.InputError):
             core.TOOLS_BY_NAME["xkit_hot"].build({"platform": "weibo2"}, ctx)
+        with self.assertRaises(core.InputError):
+            core.TOOLS_BY_NAME["xkit_cn"].build({"platforms": ["nope"]}, ctx)
 
 
 class TestEnvelope(unittest.TestCase):

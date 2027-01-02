@@ -126,7 +126,7 @@ class TestRegister(unittest.TestCase):
                 registered["skill"] = (name, str(path))
 
         mod.register(Ctx())
-        self.assertEqual(len([k for k in registered if k.startswith("xkit_")]), 14)
+        self.assertEqual(len([k for k in registered if k.startswith("xkit_")]), 15)
         self.assertEqual(registered["skill"][0], "xkit")
         out = json.loads(registered["xkit_read"][2]({"url": "bad"}))
         self.assertEqual(out["error"]["code"], "bad_input")

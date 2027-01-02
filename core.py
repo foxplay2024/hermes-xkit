@@ -1,6 +1,6 @@
 """hermes-xkit 核心逻辑（零第三方依赖，Python 3.11 语法）。
 
-与 dsh-xkit 0.3.2 对齐：14 工具、统一信封、60k 上限、队列信号量 2 +
+与 dsh-xkit 0.3.2 对齐：15 工具、统一信封、60k 上限、队列信号量 2 +
 独占集、子进程环境白名单/黑名单、media 清单与双上限、directSearchWarning
 意图口径（不照搬 dsh-xkit runtime.js:288 的恒真 bug）。
 差异：Hermes 自带 Python，直接用 sys.executable 跑打包的 xkit.py，
@@ -832,9 +832,11 @@ def parse_handle(value):
     return h
 
 
-HOT_PLATFORMS = ["weibo", "zhihu", "bilibili-hot-search", "douyin", "toutiao", "baidu"]
+HOT_PLATFORMS = ["weibo", "zhihu", "bilibili-hot-search", "douyin", "toutiao", "baidu",
+                 "thepaper", "cls", "wallstreetcn", "sspai", "ithome", "v2ex",
+                 "hackernews", "producthunt", "juejin"]
 
-_SEARCH_PRIVACY = "搜索词会并行发往公开通道：Nitter 实例池、DuckDuckGo、Startpage、Tavily、You.com、Parallel、Keenable、Exa（及配置的本地 SearXNG）；索引类通道非实时，结果可能滞后。无 Tor 且未配出网代理时部分索引腿直连（出口 IP 暴露给上述服务），返回 warnings 会明示；不想直连就关设置页「允许直连搜索」开关（config searchDirect=forbid）——开关只禁 DDG/Startpage/Tavily/You/Parallel/Keenable 索引腿，Nitter、FxEmbed 搜索腿与 Exa 不受开关管、仍直连其服务。敏感词不要搜。只有 search/search-users/watch 这类搜索工具涉及这条警告，不要套到读帖/扒账号等非搜索工具上。"
+_SEARCH_PRIVACY = "搜索词会并行发往公开通道：Nitter 实例池、DuckDuckGo、Startpage、Tavily、You.com、Parallel、Keenable、Exa（及配置的本地 SearXNG）；索引类通道非实时，结果可能滞后。无 Tor 且未配出网代理时部分索引腿直连（出口 IP 暴露给上述服务），返回 warnings 会明示；不想直连就关设置页「允许直连搜索」开关（config searchDirect=forbid）——开关只禁 DDG/Startpage/Tavily/You/Parallel/Keenable 索引腿，Nitter、FxEmbed 搜索腿与 Exa 不受开关管、仍直连其服务。敏感词不要搜。只有 search/search-users/watch/cn 这类搜索工具涉及这条警告，不要套到读帖/扒账号等非搜索工具上。"
 
 
 def _no_search(channel):
@@ -961,12 +963,27 @@ TOOLS = [
           _p("count", _int("条数 1-50，默认 20"))],
          None, exclusive=True),
     Tool("xkit_hot", "hot", 45_000,
-         "中文平台热榜（微博/知乎/B站/抖音/头条/百度），数据来自 60s 镜像/newsnow/60s 源站多源回退公开接口。"
+         "中文平台热榜（15 平台：微博/知乎/B站/抖音/头条/百度/澎湃/财联社/华尔街见闻/少数派/IT之家/V2EX/Hacker News/Product Hunt/掘金），带排名涨跌（与上次快照对比）；keywords 按标题筛选、newOnly 只看新增。数据来自 60s 镜像/newsnow/60s 源站多源回退公开接口。"
          + _no_search(" 60s/newsnow 公开接口"),
          [("platform", {"type": "string", "enum": list(HOT_PLATFORMS),
                         "description": "平台，默认 weibo"}, False),
-          _p("count", _int("条数 1-50，默认 20"))],
+          _p("count", _int("条数 1-50，默认 20")),
+          ("keywords", {"type": "array", "items": {"type": "string"},
+                        "description": "标题筛选词数组，最多 5 个，每词 ≤50 字符"}, False),
+          _p("newOnly", _bool("只看上次快照后新增的条目，默认 false"))],
          None),
+    Tool("xkit_cn", "cn", 300_000,
+         "中文热度桥（搜索类工具）：取中文平台热榜话题，逐个话题搜 X 看大家怎么说；platforms 给多个平台时合并去重出选题池（跨平台共振优先），poolOnly=true 只出选题池不搜 X。话题标题会作为搜索词发往公开搜索通道。" + _SEARCH_PRIVACY,
+         [("platform", {"type": "string", "enum": list(HOT_PLATFORMS),
+                        "description": "单平台，默认 weibo（给了 platforms 时忽略）"}, False),
+          ("platforms", {"type": "array", "items": {"type": "string"},
+                         "description": "多平台合并选题池，最多 5 个平台 id"}, False),
+          ("keywords", {"type": "array", "items": {"type": "string"},
+                        "description": "标题初筛词数组，最多 5 个，每词 ≤50 字符"}, False),
+          _p("topics", _int("最多话题数 1-10，默认 5")),
+          _p("count", _int("每话题 X 帖子数 1-20，默认 5")),
+          _p("poolOnly", _bool("只出选题池不搜 X，默认 false"))],
+         None, exclusive=True),
     Tool("xkit_watch", "watch", 240_000,
          "盯关键词涨速（搜索类工具）：测当前帖量/互动并与历史基线对比（new/RISING/steady/falling）。需多次调用才有涨速，基线存插件数据目录。通道是串行回退链 Nitter→FxEmbed→本地 SearXNG→DuckDuckGo→Startpage（不是多腿并行，不发 Tavily/You/Exa）；关键词会发往实际命中的通道，无 Tor 且未配代理时 DDG/Startpage 腿可能直连暴露出口 IP，关设置页「允许直连搜索」开关（config searchDirect=forbid）可禁这两腿。敏感词不要盯。",
          [("keywords", {"type": "array", "items": {"type": "string"},
@@ -1050,14 +1067,51 @@ def _build_trends(a, ctx):
     return {"argv": argv}
 
 
-def _build_hot(a, ctx):
-    platform = a.get("platform")
-    platform = "weibo" if platform in (None, "") else clean_string(platform, "platform", 40)
+def _clean_platform(value):
+    platform = "weibo" if value in (None, "") else clean_string(value, "platform", 40)
     if platform not in HOT_PLATFORMS:
         raise InputError("platform 必须是 %s 之一" % " / ".join(HOT_PLATFORMS))
-    return {"argv": ["hot", "--json", "--count",
-                     str(clamp_int(a.get("count"), "count", 1, 50, 20)),
-                     "--", platform]}
+    return platform
+
+
+def _clean_keywords(value):
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise InputError("keywords 必须是数组")
+    if len(value) > 5:
+        raise InputError("keywords 最多 5 个")
+    return [clean_string(k, "keyword", 50) for k in value]
+
+
+def _build_hot(a, ctx):
+    argv = ["hot", "--json", "--count",
+            str(clamp_int(a.get("count"), "count", 1, 50, 20))]
+    for kw in _clean_keywords(a.get("keywords")):
+        argv += ["--keyword", kw]
+    if a.get("newOnly") is True:
+        argv.append("--new-only")
+    argv += ["--", _clean_platform(a.get("platform"))]
+    return {"argv": argv}
+
+
+def _build_cn(a, ctx):
+    argv = ["cn", "--json",
+            "--topics", str(clamp_int(a.get("topics"), "topics", 1, 10, 5)),
+            "--count", str(clamp_int(a.get("count"), "count", 1, 20, 5))]
+    platforms = a.get("platforms")
+    if platforms is not None:
+        if not isinstance(platforms, list) or not platforms:
+            raise InputError("platforms 必须是非空数组")
+        if len(platforms) > 5:
+            raise InputError("platforms 最多 5 个")
+        argv += ["--platforms", ",".join(_clean_platform(x) for x in platforms)]
+    for kw in _clean_keywords(a.get("keywords")):
+        argv += ["--keyword", kw]
+    if a.get("poolOnly") is True:
+        argv.append("--pool-only")
+    argv += ["--", _clean_platform(a.get("platform"))]
+    return {"argv": argv}
 
 
 def _build_watch(a, ctx):
@@ -1076,7 +1130,8 @@ def _build_watch(a, ctx):
 _BUILDS = {"xkit_scrape": _build_scrape, "xkit_search": _build_search,
            "xkit_follow_list": _build_follow, "xkit_batch": _build_batch,
            "xkit_media": _build_media, "xkit_trends": _build_trends,
-           "xkit_hot": _build_hot, "xkit_watch": _build_watch}
+           "xkit_hot": _build_hot, "xkit_cn": _build_cn,
+           "xkit_watch": _build_watch}
 for _t in TOOLS:
     if _t.build is None:
         _t.build = _BUILDS[_t.name]
@@ -1280,7 +1335,7 @@ def build_envelope(command, result, extra_warnings=None, post_limit=None):
             "data": data, "text": None, "warnings": warnings, "error": None}
 
 
-_DIRECT_WARN_COMMANDS = {"search", "search-users", "watch", "status"}
+_DIRECT_WARN_COMMANDS = {"search", "search-users", "watch", "cn", "status"}
 
 
 def direct_search_warning(command, stdout="", stderr="",

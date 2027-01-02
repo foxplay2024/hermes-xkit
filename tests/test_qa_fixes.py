@@ -207,7 +207,7 @@ class TestOldHostCompat(unittest.TestCase):
                 registered[name] = handler
 
         mod.register(OldCtx())
-        self.assertEqual(len(registered), 14)
+        self.assertEqual(len(registered), 15)
         out = json.loads(registered["xkit_read"]('{"url": "bad"}'))
         self.assertEqual(out["error"]["code"], "bad_input")
         out = json.loads(registered["xkit_read"]())

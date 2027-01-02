@@ -7,7 +7,7 @@ Hermes Agent 原生插件：免登录读 X（Twitter）——帖子、评论、�
 底层复用 [muse-xkit](https://github.com/Jonnyhlkw/muse-xkit) v3.0.1
 （MIT）+ 7 项本地补丁（见 `python/NOTICE`），用 Hermes 自带 Python
 以子进程运行打包的 `python/scripts/xkit.py`，**不下载 uv/Python**，
-零第三方依赖。工具口径与 dsh-xkit 0.3.2 逐项对齐（14 工具同名同参数
+零第三方依赖。工具口径与 dsh-xkit 0.3.2 逐项对齐（15 工具同名同参数
 同说明、统一信封、60k 上限、队列/独占、环境白名单、media 双上限）。
 
 ## 安装
@@ -48,7 +48,8 @@ Desktop 半边（侧栏/配置页）在 Capabilities → Plugins 里单独 opt-i
 | `xkit_search` / `xkit_search_users` | 搜帖子 / 搜账号 |
 | `xkit_batch` | 批量读帖（链接数组） |
 | `xkit_media` | 帖子/账号的图片视频链接（下载需配置开启） |
-| `xkit_trends` / `xkit_hot` / `xkit_watch` | X 趋势 / 中文热榜 / 关键词涨速 |
+| `xkit_trends` / `xkit_hot` / `xkit_watch` | X 趋势 / 中文热榜（15 平台）/ 关键词涨速 |
+| `xkit_cn` | 热榜话题逐个搜 X / 多平台选题池 |
 
 返回统一信封 JSON 字符串 `{ok, command, channel, elapsedMs, truncated,
 data, text, warnings, error}`：scrape/search 的 posts 在 `data` 顶层；
@@ -121,7 +122,7 @@ data, text, warnings, error}`：scrape/search 的 posts 在 `data` 顶层；
 ## 隐私与边界
 
 - **搜索词外发**：只有搜索类工具 `xkit_search` / `xkit_search_users` /
-  `xkit_watch` 会把搜索词发往 Nitter 公开实例、DuckDuckGo、
+  `xkit_watch` / `xkit_cn` 会把搜索词发往 Nitter 公开实例、DuckDuckGo、
   Startpage、Tavily、You.com、Exa（及你配置的本地 SearXNG）。
   索引类通道非实时。无 Tor 且未配代理时部分通道直连，出口 IP 会
   暴露给上述服务，返回 warnings 会明示；关「允许直连搜索」开关
